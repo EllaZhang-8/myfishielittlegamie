@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Snake</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(180deg, #a8e6ff 0%, #4fb0d8 35%, #1c6ea4 70%, #0a3d62 100%);
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    color: #eef9ff;
+    user-select: none;
+  }
+  h1 {
+    margin: 0 0 10px;
+    letter-spacing: 4px;
+    font-weight: 600;
+    color: #ffffff;
+    text-shadow: 0 0 10px rgba(0, 200, 255, 0.7);
+  }
+  #scoreboard {
+    display: flex;
+    gap: 30px;
+    margin-bottom: 12px;
+    font-size: 16px;
+  }
+  #scoreboard span { color: #ffe066; font-weight: bold; }
+  canvas {
+    background: linear-gradient(180deg, #2f8fc7 0%, #14577e 60%, #0a3d62 100%);
+    border: 3px solid #ffe066;
+    border-radius: 8px;
+    box-shadow: 0 0 25px rgba(0, 180, 255, 0.45);
+    touch-action: none;
+  }
+  #msg {
+    margin-top: 12px;
+    height: 24px;
+    font-size: 15px;
+    color: #fff3b0;
+  }
+  #restartBtn {
+    margin-top: 14px;
+    padding: 8px 20px;
+    font-size: 15px;
+    background: #ffe066;
+    border: none;
+    border-radius: 6px;
+    color: #0a3d62;
+    font-weight: bold;
+    cursor: pointer;
+    display: none;
+  }
+  #controls {
+    display: grid;
+    grid-template-columns: repeat(3, 58px);
+    grid-template-rows: repeat(2, 58px);
+    gap: 8px;
+    margin-top: 16px;
+  }
+  #controls button {
+    font-size: 22px;
+    border-radius: 10px;
+    border: 2px solid #ffe066;
+    background: rgba(255,255,255,0.15);
+    color: #ffe066;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #controls button:active { background: #ffe066; color: #0a3d62; }
+  #up { grid-column: 2; grid-row: 1; }
+  #left { grid-column: 1; grid-row: 2; }
+  #down { grid-column: 2; grid-row: 2; }
+  #right { grid-column: 3; grid-row: 2; }
+</style>
+</head>
+<body>
+
+<h1>🐟 海洋小鱼 🐟</h1>
+<div id="scoreboard">Score: <span id="score">0</span> &nbsp;|&nbsp; Best: <span id="best">0</span></div>
+<canvas id="game" width="360" height="360"></canvas>
+<div id="msg">用方向键 / WASD 控制小鱼游动</div>
+<button id="restartBtn">再玩一次</button>
+
+<div id="controls">
+  <button id="up">▲</button>
+  <button id="left">◀</button>
+  <button id="down">▼</button>
+  <button id="right">▶</button>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const gridSize = 18;
+const tileCount = canvas.width / gridSize;
+
+let snake, dir, inputQueue, food, score, best, gameOver, loopId;
+const scoreEl = document.getElementById('score');
+const bestEl = document.getElementById('best');
+const msgEl = document.getElementById('msg');
+const restartBtn = document.getElementById('restartBtn');
+
+best = parseInt(localStorage.getItem('snakeBest') || '0', 10);
+bestEl.textContent = best;
+
+function resetGame() {
+  snake = [{x: 8, y: 9}, {x: 7, y: 9}, {x: 6, y: 9}];
+  dir = {x: 1, y: 0};
+  inputQueue = [];
+  score = 0;
+  gameOver = false;
+  placeFood();
+  scoreEl.textContent = score;
+  msgEl.textContent = '用方向键 / WASD 控制小鱼游动';
+  restartBtn.style.display = 'none';
+  if (loopId) clearInterval(loopId);
+  loopId = setInterval(tick, 200);
+}
+
+function placeFood() {
+  let valid = false;
+  while (!valid) {
+    food = {
+      x: Math.floor(Math.random() * tileCount),
+      y: Math.floor(Math.random() * tileCount)
+    };
+    valid = !snake.some(s => s.x === food.x && s.y === food.y);
+  }
+}
+
+function tick() {
+  if (gameOver) return;
+  if (inputQueue.length) dir = inputQueue.shift();
+  const head = {x: snake[0].x + dir.x, y: snake[0].y + dir.y};
+
+  if (head.x < 0 || head.x >= tileCount || head.y < 0 || head.y >= tileCount ||
+      snake.some(s => s.x === head.x && s.y === head.y)) {
+    endGame();
+    return;
+  }
+
+  snake.unshift(head);
+
+  if (head.x === food.x && head.y === food.y) {
+    score++;
+    scoreEl.textContent = score;
+    placeFood();
+  } else {
+    snake.pop();
+  }
+
+  draw();
+}
+
+function draw() {
+  // ocean water background
+  const bg = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  bg.addColorStop(0, '#2f8fc7');
+  bg.addColorStop(0.6, '#14577e');
+  bg.addColorStop(1, '#0a3d62');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // food: lightning octopus
+  const fx = food.x * gridSize + gridSize / 2;
+  const fy = food.y * gridSize + gridSize / 2;
+  const r = gridSize / 2.3;
+
+  // glow
+  const glow = ctx.createRadialGradient(fx, fy, 1, fx, fy, r * 1.8);
+  glow.addColorStop(0, 'rgba(255, 235, 59, 0.45)');
+  glow.addColorStop(1, 'rgba(255, 235, 59, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(fx, fy, r * 1.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  // wavy tentacles
+  ctx.strokeStyle = '#8e44ad';
+  ctx.lineWidth = 2;
+  for (let t = -1.5; t <= 1.5; t++) {
+    ctx.beginPath();
+    ctx.moveTo(fx + t * (r * 0.5), fy + r * 0.4);
+    ctx.quadraticCurveTo(fx + t * (r * 0.8), fy + r * 1.1, fx + t * (r * 0.4), fy + r * 1.4);
+    ctx.stroke();
+  }
+
+  // mantle (head)
+  const mantleGrad = ctx.createRadialGradient(fx - r * 0.3, fy - r * 0.3, 1, fx, fy, r);
+  mantleGrad.addColorStop(0, '#c084f5');
+  mantleGrad.addColorStop(1, '#8e44ad');
+  ctx.fillStyle = mantleGrad;
+  ctx.beginPath();
+  ctx.ellipse(fx, fy, r, r * 0.85, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // cute eyes
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.arc(fx - r * 0.35, fy - r * 0.1, r * 0.28, 0, Math.PI * 2);
+  ctx.arc(fx + r * 0.35, fy - r * 0.1, r * 0.28, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#2c1338';
+  ctx.beginPath();
+  ctx.arc(fx - r * 0.3, fy - r * 0.05, r * 0.13, 0, Math.PI * 2);
+  ctx.arc(fx + r * 0.4, fy - r * 0.05, r * 0.13, 0, Math.PI * 2);
+  ctx.fill();
+
+  // lightning bolt on the mantle
+  ctx.fillStyle = '#ffeb3b';
+  ctx.beginPath();
+  ctx.moveTo(fx + r * 0.15, fy - r * 0.75);
+  ctx.lineTo(fx - r * 0.35, fy + r * 0.05);
+  ctx.lineTo(fx - r * 0.05, fy + r * 0.05);
+  ctx.lineTo(fx - r * 0.25, fy + r * 0.75);
+  ctx.lineTo(fx + r * 0.4, fy - r * 0.1);
+  ctx.lineTo(fx + r * 0.05, fy - r * 0.1);
+  ctx.closePath();
+  ctx.fill();
+
+  // body segments (scales)
+  for (let i = snake.length - 1; i >= 1; i--) {
+    const seg = snake[i];
+    const cx = seg.x * gridSize + gridSize / 2;
+    const cy = seg.y * gridSize + gridSize / 2;
+    const t = i / snake.length;
+    ctx.fillStyle = `rgb(${255 - t * 60}, ${159 - t * 50}, ${90 + t * 30})`;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, gridSize / 2.1, gridSize / 2.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // tail fin, attached to the last segment, pointing away from the body
+  if (snake.length >= 2) {
+    const tail = snake[snake.length - 1];
+    const prev = snake[snake.length - 2];
+    const tx = tail.x * gridSize + gridSize / 2;
+    const ty = tail.y * gridSize + gridSize / 2;
+    const dx = tail.x - prev.x;
+    const dy = tail.y - prev.y;
+    ctx.fillStyle = '#ff8a3d';
+    ctx.beginPath();
+    ctx.moveTo(tx + dx * gridSize * 0.3, ty + dy * gridSize * 0.3);
+    ctx.lineTo(tx + dx * gridSize * 1.1 - dy * gridSize * 0.5, ty + dy * gridSize * 1.1 + dx * gridSize * 0.5);
+    ctx.lineTo(tx + dx * gridSize * 1.1 + dy * gridSize * 0.5, ty + dy * gridSize * 1.1 - dx * gridSize * 0.5);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // fish head
+  const head = snake[0];
+  const hx = head.x * gridSize + gridSize / 2;
+  const hy = head.y * gridSize + gridSize / 2;
+  const hr = gridSize / 1.7;
+
+  ctx.fillStyle = '#ff9f5a';
+  ctx.beginPath();
+  ctx.ellipse(hx, hy, hr, hr * 0.9, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // blush cheek (opposite side from the eye/facing direction)
+  ctx.fillStyle = 'rgba(255, 105, 97, 0.55)';
+  ctx.beginPath();
+  ctx.arc(hx - dir.x * gridSize * 0.15 + dir.y * gridSize * 0.3, hy - dir.y * gridSize * 0.15 - dir.x * gridSize * 0.3, gridSize / 7, 0, Math.PI * 2);
+  ctx.fill();
+
+  // small smile
+  const mx = hx + dir.x * gridSize * 0.35 - dir.y * gridSize * 0.05;
+  const my = hy + dir.y * gridSize * 0.35 + dir.x * gridSize * 0.05;
+  ctx.strokeStyle = '#7a3b12';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(mx - dir.x * 2, my - dir.y * 2, gridSize / 9, 0, Math.PI);
+  ctx.stroke();
+
+  // big cute eye (offset toward the direction of movement)
+  const eyeX = hx + dir.x * gridSize * 0.25 - dir.y * gridSize * 0.2;
+  const eyeY = hy + dir.y * gridSize * 0.25 + dir.x * gridSize * 0.2;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(eyeX, eyeY, gridSize / 4.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#2c1a0d';
+  ctx.beginPath();
+  ctx.arc(eyeX + dir.x * 1.5, eyeY + dir.y * 1.5, gridSize / 6.5, 0, Math.PI * 2);
+  ctx.fill();
+  // eye sparkle
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(eyeX + dir.x * 1.5 - gridSize / 14, eyeY + dir.y * 1.5 - gridSize / 14, gridSize / 16, 0, Math.PI * 2);
+  ctx.fill();
+
+  // small side fin near the head
+  ctx.fillStyle = 'rgba(255,138,61,0.75)';
+  ctx.beginPath();
+  ctx.moveTo(hx - dir.x * gridSize * 0.1 - dir.y * gridSize * 0.35, hy - dir.y * gridSize * 0.1 - dir.x * gridSize * 0.35);
+  ctx.lineTo(hx - dir.x * gridSize * 0.55, hy - dir.y * gridSize * 0.55);
+  ctx.lineTo(hx - dir.x * gridSize * 0.1 + dir.y * gridSize * 0.35, hy - dir.y * gridSize * 0.1 + dir.x * gridSize * 0.35);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function endGame() {
+  gameOver = true;
+  clearInterval(loopId);
+  if (score > best) {
+    best = score;
+    localStorage.setItem('snakeBest', best);
+    bestEl.textContent = best;
+    msgEl.textContent = '新纪录！游戏结束';
+  } else {
+    msgEl.textContent = '游戏结束！';
+  }
+  restartBtn.style.display = 'inline-block';
+}
+
+function setDir(x, y) {
+  const last = inputQueue.length ? inputQueue[inputQueue.length - 1] : dir;
+  if (last.x === -x && last.y === -y) return; // no reversing
+  if (last.x === x && last.y === y) return; // ignore duplicate direction
+  if (inputQueue.length >= 2) return; // small buffer so input doesn't run too far ahead
+  inputQueue.push({x, y});
+}
+
+const arrowKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+
+document.addEventListener('keydown', e => {
+  if (arrowKeys.includes(e.key)) e.preventDefault(); // stop page from scrolling
+  switch (e.key) {
+    case 'ArrowUp': case 'w': case 'W': setDir(0, -1); break;
+    case 'ArrowDown': case 's': case 'S': setDir(0, 1); break;
+    case 'ArrowLeft': case 'a': case 'A': setDir(-1, 0); break;
+    case 'ArrowRight': case 'd': case 'D': setDir(1, 0); break;
+  }
+});
+
+document.getElementById('up').onclick = () => setDir(0, -1);
+document.getElementById('down').onclick = () => setDir(0, 1);
+document.getElementById('left').onclick = () => setDir(-1, 0);
+document.getElementById('right').onclick = () => setDir(1, 0);
+restartBtn.onclick = resetGame;
+
+resetGame();
+</script>
+
+</body>
+</html>
